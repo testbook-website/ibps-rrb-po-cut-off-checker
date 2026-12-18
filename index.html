@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IBPS RRB PO Prelims Cut Off Checker</title>
+<style>
+  /* All styles are scoped to .cow (cut-off widget) so it won't clash with your site */
+  .cow { --cow-primary:#1f6feb; --cow-ok:#15803d; --cow-bad:#b91c1c; --cow-border:#e3e6eb; --cow-muted:#6b7280; --cow-soft:#f5f8ff;
+    font-family: system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:#111827; max-width:640px; margin:24px auto;
+    background:#fff; border:1px solid var(--cow-border); border-radius:14px; box-shadow:0 4px 18px rgba(17,24,39,.06); overflow:hidden; }
+  .cow * { box-sizing:border-box; }
+  .cow-head { padding:18px 20px; background:var(--cow-soft); border-bottom:1px solid var(--cow-border); }
+  .cow-head h2 { margin:0; font-size:18px; }
+  .cow-head p { margin:4px 0 0; font-size:13px; color:var(--cow-muted); }
+  .cow-body { padding:20px; }
+  .cow-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
+  .cow label { display:block; font-size:12px; font-weight:600; color:#374151; margin-bottom:6px; text-transform:uppercase; letter-spacing:.03em; }
+  .cow label .opt { text-transform:none; font-weight:400; color:var(--cow-muted); }
+  .cow select, .cow input { width:100%; padding:10px 12px; font-size:15px; border:1px solid #d1d5db; border-radius:8px; background:#fff; color:#111827; }
+  .cow select:focus, .cow input:focus { outline:2px solid var(--cow-primary); outline-offset:1px; border-color:transparent; }
+  .cow .cow-invalid { border-color:var(--cow-bad); }
+  .cow-err { color:var(--cow-bad); font-size:12px; margin-top:4px; min-height:14px; }
+  .cow-mobile { display:flex; }
+  .cow-mobile span { padding:10px 10px; border:1px solid #d1d5db; border-right:0; border-radius:8px 0 0 8px; background:#f9fafb; font-size:15px; color:var(--cow-muted); }
+  .cow-mobile input { border-radius:0 8px 8px 0; }
+  .cow-btn { width:100%; padding:12px; font-size:16px; font-weight:600; color:#fff; background:var(--cow-primary); border:0; border-radius:8px; cursor:pointer; margin-top:4px; }
+  .cow-btn:hover { filter:brightness(.95); }
+  .cow-btn:disabled { opacity:.6; cursor:wait; }
+  .cow-consent { font-size:11px; color:var(--cow-muted); margin:8px 0 0; text-align:center; }
+  .cow-result { margin-top:18px; }
+  .cow-empty { padding:16px; text-align:center; font-size:14px; color:var(--cow-muted); background:#fafafa; border:1px dashed var(--cow-border); border-radius:10px; }
+  .cow-title { font-size:14px; font-weight:600; margin:0 0 10px; }
+  .cow-title span { color:var(--cow-primary); }
+  .cow table { width:100%; border-collapse:collapse; font-size:14px; }
+  .cow th, .cow td { padding:10px 8px; border-bottom:1px solid var(--cow-border); text-align:center; }
+  .cow th:first-child, .cow td:first-child { text-align:left; }
+  .cow thead th { font-size:12px; color:var(--cow-muted); font-weight:600; background:#fafafa; }
+  .cow tr.cow-cut td { font-weight:700; font-size:16px; color:var(--cow-primary); }
+  .cow-note { margin-top:14px; font-size:12px; color:var(--cow-muted); }
+  @media (max-width:520px){ .cow-row { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+
+<div class="cow" id="cutoffWidget">
+  <div class="cow-head">
+    <h2 id="cowExamName">Prelims Cut Off</h2>
+    <p>Enter your details, state and category to see the sectional and overall cut off.</p>
+  </div>
+  <form class="cow-body" id="cowForm" novalidate>
+    <div class="cow-row">
+      <div>
+        <label for="cowName">Full name</label>
+        <input id="cowName" type="text" autocomplete="name" maxlength="80" placeholder="Your name">
+        <div class="cow-err" id="cowNameErr"></div>
+      </div>
+      <div>
+        <label for="cowMobile">Mobile number</label>
+        <div class="cow-mobile"><span>+91</span><input id="cowMobile" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit number"></div>
+        <div class="cow-err" id="cowMobileErr"></div>
+      </div>
+    </div>
+    <div class="cow-row">
+      <div>
+        <label for="cowState">State / UT</label>
+        <select id="cowState"><option value="">Select state</option></select>
+        <div class="cow-err" id="cowStateErr"></div>
+      </div>
+      <div>
+        <label for="cowCat">Category</label>
+        <select id="cowCat"><option value="">Select category</option></select>
+        <div class="cow-err" id="cowCatErr"></div>
+      </div>
+    </div>
+
+    <button type="submit" class="cow-btn" id="cowBtn">Check Cut Off</button>
+    <p class="cow-consent">By continuing, you agree to be contacted about exam updates on this number.</p>
+
+    <div class="cow-result" id="cowResult"></div>
+
+    <p class="cow-note">Source: official IBPS scorecards. To qualify, a candidate must clear every sectional cut off and the overall cut off.</p>
+  </form>
+</div>
+
+<script>
+/* =====================================================================
+   1) PASTE YOUR GOOGLE APPS SCRIPT WEB APP URL HERE (see setup steps)
+   ===================================================================== */
+const SHEET_ENDPOINT = "https://script.google.com/macros/s/AKfycbz2kENoXTygMCA7hfNIMyH8s64t-qqYdyRTo58L2Dn-Q8zYzZp-zHO-VrB2wuuLVOha/exec";
+
+/* =====================================================================
+   2) CUT OFF DATA – add one entry per state, one line per category.
+      A category that's missing shows "being updated".
+   ===================================================================== */
+const CUTOFF_DATA = {
+  examName: "IBPS RRB PO Prelims Cut Off 2026",
+  sections: [
+    { key: "reasoning", label: "Reasoning", max: 40 },
+    { key: "quant",     label: "Quantitative Aptitude", max: 40 }
+  ],
+  totalMax: 80,
+  categories: ["GENERAL", "EWS", "OBC(NCL)", "SC", "ST"],
+  cutoffs: {
+    "Bihar": {
+      "GENERAL":  { reasoning: 16.50, quant: 13.75, total: 49.50 }
+    },
+    "Gujarat": {
+      "GENERAL":  { reasoning: 16.50, quant: 13.75, total: 44.50 },
+      "OBC(NCL)": { reasoning: 11.50, quant: 9.50,  total: 44.50 }
+    },
+    "Madhya Pradesh": {
+      "SC":       { reasoning: 11.50, quant: 9.50,  total: 50.75 }
+    }
+  }
+};
+/* ===================================================================== */
+
+(function () {
+  const D = CUTOFF_DATA;
+  const $ = (id) => document.getElementById(id);
+  const form = $("cowForm"), nameIn = $("cowName"), mobIn = $("cowMobile");
+  const stateSel = $("cowState"), catSel = $("cowCat"), result = $("cowResult"), btn = $("cowBtn");
+  const fmt = (n) => Number(n).toFixed(2);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+  $("cowExamName").textContent = D.examName;
+  Object.keys(D.cutoffs).sort().forEach((s) => stateSel.add(new Option(s, s)));
+  D.categories.forEach((c) => catSel.add(new Option(c, c)));
+
+  // Mobile: digits only
+  mobIn.addEventListener("input", () => { mobIn.value = mobIn.value.replace(/\D/g, "").slice(0, 10); });
+
+  // Remember name & mobile on this device so returning users don't retype
+  try {
+    const saved = JSON.parse(localStorage.getItem("cowUser") || "null");
+    if (saved) { nameIn.value = saved.name || ""; mobIn.value = saved.mobile || ""; }
+  } catch (e) {}
+
+  function setErr(input, id, msg) {
+    $(id).textContent = msg || "";
+    input.classList.toggle("cow-invalid", !!msg);
+    return !msg;
+  }
+
+  function validate() {
+    const name = nameIn.value.trim(), mob = mobIn.value.trim();
+    let ok = true;
+    ok = setErr(nameIn, "cowNameErr", name.length < 2 ? "Please enter your name" : !/^[A-Za-z\u0900-\u097F .'-]+$/.test(name) ? "Use letters only" : "") && ok;
+    ok = setErr(mobIn, "cowMobileErr", !/^[6-9]\d{9}$/.test(mob) ? "Enter a valid 10-digit mobile number" : "") && ok;
+    ok = setErr(stateSel, "cowStateErr", stateSel.value ? "" : "Select your state") && ok;
+    ok = setErr(catSel, "cowCatErr", catSel.value ? "" : "Select your category") && ok;
+    return ok;
+  }
+
+  function sendLead(data) {
+    if (!SHEET_ENDPOINT) { console.warn("Cut off widget: SHEET_ENDPOINT not set, lead not saved", data); return; }
+    // no-cors + form-encoded body = simple request Apps Script accepts from any site
+    fetch(SHEET_ENDPOINT, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: new URLSearchParams(data).toString()   // plain string, so it works in every browser/preview
+    })
+      .catch((err) => console.warn("Cut off widget: could not save lead", err));
+  }
+
+  function render(cut) {
+    const st = esc(stateSel.value), cat = esc(catSel.value);
+    if (!cut) {
+      result.innerHTML = '<div class="cow-empty">Cut off for <b>' + cat + '</b> in <b>' + st + '</b> is being updated. Please check back soon.</div>';
+      return;
+    }
+    let head = "<tr><th></th>", maxRow = "<tr><td>Maximum marks</td>", cutRow = '<tr class="cow-cut"><td>Cut off</td>';
+    D.sections.forEach((sec) => {
+      head += "<th>" + sec.label + "</th>"; maxRow += "<td>" + sec.max + "</td>"; cutRow += "<td>" + fmt(cut[sec.key]) + "</td>";
+    });
+    head += "<th>Total</th></tr>"; maxRow += "<td>" + D.totalMax + "</td></tr>"; cutRow += "<td>" + fmt(cut.total) + "</td></tr>";
+    result.innerHTML = '<p class="cow-title">Cut off for <span>' + cat + '</span> · <span>' + st + '</span></p>' +
+      "<table><thead>" + head + "</thead><tbody>" + maxRow + cutRow + "</tbody></table>";
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!validate()) return;
+    const st = D.cutoffs[stateSel.value];
+    const cut = st ? st[catSel.value] || null : null;
+
+    try { localStorage.setItem("cowUser", JSON.stringify({ name: nameIn.value.trim(), mobile: mobIn.value.trim() })); } catch (err) {}
+
+    sendLead({
+      name: nameIn.value.trim(),
+      mobile: mobIn.value.trim(),
+      state: stateSel.value,
+      category: catSel.value,
+      reasoning: "",
+      quant: "",
+      total: "",
+      result: cut ? "Viewed cut off" : "Cut off not available",
+      page: location.href
+    });
+
+    render(cut);
+    result.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+})();
+</script>
+</body>
+</html>
