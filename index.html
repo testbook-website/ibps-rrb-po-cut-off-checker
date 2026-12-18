@@ -18,6 +18,7 @@
   .cow label { display:block; font-size:12px; font-weight:600; color:#374151; margin-bottom:6px; text-transform:uppercase; letter-spacing:.03em; }
   .cow label .opt { text-transform:none; font-weight:400; color:var(--cow-muted); }
   .cow select, .cow input { width:100%; padding:10px 12px; font-size:15px; border:1px solid #d1d5db; border-radius:8px; background:#fff; color:#111827; }
+  .cow select:disabled { background:#f3f4f6; color:#9ca3af; }
   .cow select:focus, .cow input:focus { outline:2px solid var(--cow-primary); outline-offset:1px; border-color:transparent; }
   .cow .cow-invalid { border-color:var(--cow-bad); }
   .cow-err { color:var(--cow-bad); font-size:12px; margin-top:4px; min-height:14px; }
@@ -27,7 +28,6 @@
   .cow-btn { width:100%; padding:12px; font-size:16px; font-weight:600; color:#fff; background:var(--cow-primary); border:0; border-radius:8px; cursor:pointer; margin-top:4px; }
   .cow-btn:hover { filter:brightness(.95); }
   .cow-btn:disabled { opacity:.6; cursor:wait; }
-  .cow-consent { font-size:11px; color:var(--cow-muted); margin:8px 0 0; text-align:center; }
   .cow-result { margin-top:18px; }
   .cow-empty { padding:16px; text-align:center; font-size:14px; color:var(--cow-muted); background:#fafafa; border:1px dashed var(--cow-border); border-radius:10px; }
   .cow-title { font-size:14px; font-weight:600; margin:0 0 10px; }
@@ -75,7 +75,6 @@
     </div>
 
     <button type="submit" class="cow-btn" id="cowBtn">Check Cut Off</button>
-    <p class="cow-consent">By continuing, you agree to be contacted about exam updates on this number.</p>
 
     <div class="cow-result" id="cowResult"></div>
 
@@ -125,8 +124,20 @@ const CUTOFF_DATA = {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
   $("cowExamName").textContent = D.examName;
-  Object.keys(D.cutoffs).sort().forEach((s) => stateSel.add(new Option(s, s)));
-  D.categories.forEach((c) => catSel.add(new Option(c, c)));
+  Object.keys(D.cutoffs).filter((k) => Object.values(D.cutoffs[k] || {}).some(Boolean)).sort().forEach((s) => stateSel.add(new Option(s, s)));
+  // Category list shows only the categories that have data for the chosen state
+  function fillCategories() {
+    const st = D.cutoffs[stateSel.value] || {};
+    catSel.length = 1;
+    catSel.options[0].text = stateSel.value ? "Select category" : "Select state first";
+    const order = (c) => { const i = D.categories.indexOf(c); return i < 0 ? 99 : i; };
+    Object.keys(st).filter((c) => st[c]).sort((a, b) => order(a) - order(b))
+      .forEach((c) => catSel.add(new Option(c, c)));
+    catSel.disabled = !stateSel.value;
+    if (catSel.length === 2) catSel.selectedIndex = 1;   // only one category: pick it
+  }
+  stateSel.addEventListener("change", () => { fillCategories(); result.innerHTML = ""; });
+  fillCategories();
 
   // Mobile: digits only
   mobIn.addEventListener("input", () => { mobIn.value = mobIn.value.replace(/\D/g, "").slice(0, 10); });
@@ -154,6 +165,10 @@ const CUTOFF_DATA = {
   }
 
   function sendLead(data) {
+    // Send each mobile number only once from this browser
+    let sent = [];
+    try { sent = JSON.parse(localStorage.getItem("cowSent") || "[]"); } catch (e) {}
+    if (sent.includes(data.mobile)) return;
     if (!SHEET_ENDPOINT) { console.warn("Cut off widget: SHEET_ENDPOINT not set, lead not saved", data); return; }
     // no-cors + form-encoded body = simple request Apps Script accepts from any site
     fetch(SHEET_ENDPOINT, {
@@ -162,6 +177,7 @@ const CUTOFF_DATA = {
       headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
       body: new URLSearchParams(data).toString()   // plain string, so it works in every browser/preview
     })
+      .then(() => { try { sent.push(data.mobile); localStorage.setItem("cowSent", JSON.stringify(sent)); } catch (e) {} })
       .catch((err) => console.warn("Cut off widget: could not save lead", err));
   }
 
